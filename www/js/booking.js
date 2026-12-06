@@ -12,10 +12,21 @@ document.addEventListener("DOMContentLoaded", async () => {
     "4:00–5:00 PM"
   ];
 
+  function formatDateString(year, month, day) {
+    const m = month < 10 ? `0${month}` : month;
+    const d = day < 10 ? `0${day}` : day;
+    return `${year}-${m}-${d}`;
+  }
+
   const currentUser = await window.ID2GoSession.requireRole("student");
   if (!currentUser) return;
-  const manilaNow = () => new Date(new Date().toLocaleString("en-US", {timeZone: "Asia/Manila"}));
-  const today = () => { const d = manilaNow(); return formatDateString(d.getFullYear(), d.getMonth()+1, d.getDate()); };
+
+  const manilaNow = () =>
+    new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Manila" }));
+  const today = () => {
+    const d = manilaNow();
+    return formatDateString(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  };
 
   const userProfileCacheKey = `id2go_user_profile_${currentUser.id}`;
   const userBookingCacheKey = `id2go_active_appointment_${currentUser.id}`;
@@ -85,7 +96,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!el || !rawValue) return;
 
     const clean = String(rawValue).trim();
-    // Exact match first
     for (const opt of el.options) {
       if (opt.value.toLowerCase() === clean.toLowerCase()) {
         el.value = opt.value;
@@ -93,7 +103,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     }
 
-    // Common shorthand mappings (e.g., BSIT -> BS Information Technology, 3 -> 3rd Year)
     const aliases = {
       bsit: "BS Information Technology",
       bscs: "BS Computer Science",
@@ -167,7 +176,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     }
 
-    // Fallback to user-scoped local cache if Supabase returned no row yet
     if (!profile) {
       const cached = localStorage.getItem(userProfileCacheKey);
       if (cached) {
@@ -185,6 +193,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     };
 
     if (profile) {
+      bookingData.studentInfo = profile;
       setInput("fullName", profile.fullName);
       setInput("studentId", profile.studentId);
       setSelectValueSmart("courseProgram", profile.courseProgram);
@@ -229,33 +238,49 @@ document.addEventListener("DOMContentLoaded", async () => {
   setupTitleCaseValidation(document.getElementById("fullName"));
   setupTitleCaseValidation(document.getElementById("emergencyName"));
 
+  function formatStatusLabel(rawStatus) {
+    const clean = String(rawStatus || "Confirmed").trim();
+    const lower = clean.toLowerCase();
+    if (lower === "completed" || lower === "done") return "Completed";
+    if (lower === "in_service") return "In Service";
+    return clean.charAt(0).toUpperCase() + clean.slice(1);
+  }
+
   /* ==================== RENDER FULL DETAILS IN STEP 5 ==================== */
   function renderDetailsStep(data) {
     if (!data) return;
+
+    const fallback = bookingData.studentInfo || {};
+    const statusLabel = formatStatusLabel(data.status);
 
     document.getElementById("generated-queue-number").textContent =
       data.queueNumber || "—";
     document.getElementById("conf-service-title").textContent =
       data.service || "First-Time ID Picture Taking";
 
-    document.getElementById("conf-student-name").textContent =
-      data.fullName || data.studentInfo?.fullName || "-";
-    document.getElementById("conf-student-id").textContent =
-      data.studentId || data.studentInfo?.studentId || "-";
+    const step5Badge = document.querySelector("#step-5 .status-badge");
+    if (step5Badge) {
+      step5Badge.textContent = statusLabel;
+    }
 
-    const course = data.courseProgram || data.studentInfo?.courseProgram || "";
-    const year = data.yearLevel || data.studentInfo?.yearLevel || "";
+    document.getElementById("conf-student-name").textContent =
+      data.fullName || fallback.fullName || "-";
+    document.getElementById("conf-student-id").textContent =
+      data.studentId || fallback.studentId || "-";
+
+    const course = data.courseProgram || fallback.courseProgram || "";
+    const year = data.yearLevel || fallback.yearLevel || "";
     document.getElementById("conf-student-course").textContent =
       course && year ? `${course} (${year})` : course || year || "-";
 
     document.getElementById("conf-student-email").textContent =
-      data.email || data.studentInfo?.email || "-";
+      data.email || fallback.email || currentUser.email || "-";
     document.getElementById("conf-student-mobile").textContent =
-      data.mobileNumber || data.studentInfo?.mobileNumber || "-";
+      data.mobileNumber || fallback.mobileNumber || "-";
 
     const rawDate = data.date || data.appointment_date || data.selectedDate;
     if (rawDate) {
-      const [y, m, d] = rawDate.split("-").map(Number);
+      const [y, m, d] = String(rawDate).split("-").map(Number);
       const dateObj = new Date(y, m - 1, d);
       document.getElementById("conf-date-display").textContent =
         dateObj.toLocaleDateString("en-US", {
@@ -270,84 +295,87 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("conf-time-display").textContent =
       data.time || data.selectedTimeSlot || "-";
 
-    const emerName =
-      data.emergencyName || data.studentInfo?.emergencyName || "";
+    const emerName = data.emergencyName || fallback.emergencyName || "";
     const emerRel =
-      data.emergencyRelationship ||
-      data.studentInfo?.emergencyRelationship ||
-      "";
+      data.emergencyRelationship || fallback.emergencyRelationship || "";
     document.getElementById("conf-emergency-name").textContent =
       emerName && emerRel ? `${emerName} (${emerRel})` : emerName || "-";
     document.getElementById("conf-emergency-phone").textContent =
-      data.emergencyPhone || data.studentInfo?.emergencyPhone || "-";
+      data.emergencyPhone || fallback.emergencyPhone || "-";
   }
 
-  /* ==================== ACTIVE APPOINTMENT CHECK ==================== */
+  /* ==================== EXISTING APPOINTMENT CHECK ==================== */
   async function checkExistingAppointment() {
-    let activeAppointment = null;
+    let existingAppointment = null;
     const next = document.getElementById("btn-step1-next");
-    next.disabled = true;
-    try {
-      const {data, error} = await db.from("appointments").select("service").eq("user_id", currentUser.id).in("status", ["completed", "Completed"]);
-      if (error) throw error;
-      const completed = new Set((data || []).map(item => item.service));
-      const radios = [...document.querySelectorAll('input[name="id_service"]')];
-      radios.forEach(radio => {
-        radio.disabled = completed.has(radio.value);
-        radio.closest("label").title = radio.disabled ? "You have already completed this service." : "";
-        if (radio.disabled) radio.checked = false;
-      });
-      if (!radios.some(radio => radio.checked)) {
-        const available = radios.find(radio => !radio.disabled);
-        if (available) available.checked = true;
+    const firstTimeRadio = document.querySelector(
+      'input[name="id_service"][value="First-Time ID Picture Taking"]'
+    );
+
+    if (firstTimeRadio) {
+      firstTimeRadio.disabled = false;
+      firstTimeRadio.checked = true;
+      const label = firstTimeRadio.closest("label");
+      if (label) {
+        label.classList.add("selected");
+        label.title = "";
       }
-      next.disabled = !radios.some(radio => !radio.disabled);
-      if (next.disabled) next.textContent = "All services completed";
-    } catch (error) {
-      alert("Unable to verify completed services. Please reload to retry.");
-      return;
+    }
+
+    if (next) {
+      next.disabled = false;
+      next.textContent = "Next";
     }
 
     if (db) {
       try {
+        // Show any non-cancelled appointment (including Confirmed, Waiting, In Service, and Completed)
         const { data, error } = await db
           .from("appointments")
           .select("*")
           .eq("user_id", currentUser.id)
-          .in("status", ["Confirmed", "confirmed", "waiting", "returned", "called", "in_service", "standby"])
-          .gte("appointment_date", today())
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
+          .order("created_at", { ascending: false });
 
         if (error) throw error;
-        if (data) {
-          activeAppointment = {
-            service: data.service,
-            date: data.appointment_date,
-            time: data.time_slot,
-            queueNumber: data.queue_number,
-            fullName: data.full_name,
-            studentId: data.student_id,
-            courseProgram: data.course_program,
-            yearLevel: data.year_level,
-            email: data.email,
-            mobileNumber: data.mobile_number,
-            emergencyName: data.emergency_name,
-            emergencyRelationship: data.emergency_relationship,
-            emergencyPhone: data.emergency_phone,
-            dbId: data.id
+
+        const cancelledStatuses = new Set(["cancelled", "canceled"]);
+
+        const matchedRow = (data || []).find((row) => {
+          const status = String(row.status || "").trim().toLowerCase();
+          return !cancelledStatuses.has(status);
+        });
+
+        if (matchedRow) {
+          const prof = bookingData.studentInfo || {};
+          existingAppointment = {
+            service: matchedRow.service || "First-Time ID Picture Taking",
+            date: matchedRow.appointment_date,
+            time: matchedRow.time_slot,
+            queueNumber: matchedRow.queue_number,
+            fullName: matchedRow.full_name || prof.fullName || "",
+            studentId: matchedRow.student_id || prof.studentId || "",
+            courseProgram: matchedRow.course_program || prof.courseProgram || "",
+            yearLevel: matchedRow.year_level || prof.yearLevel || "",
+            email: matchedRow.email || prof.email || currentUser.email || "",
+            mobileNumber: matchedRow.mobile_number || prof.mobileNumber || "",
+            emergencyName: matchedRow.emergency_name || prof.emergencyName || "",
+            emergencyRelationship:
+              matchedRow.emergency_relationship || prof.emergencyRelationship || "",
+            emergencyPhone: matchedRow.emergency_phone || prof.emergencyPhone || "",
+            status: matchedRow.status || "Confirmed",
+            dbId: matchedRow.id
           };
           localStorage.setItem(
             userBookingCacheKey,
-            JSON.stringify(activeAppointment)
+            JSON.stringify(existingAppointment)
           );
-        } else if (!error && !data) {
+        } else {
           localStorage.removeItem(userBookingCacheKey);
         }
       } catch (err) {
-        alert("Unable to verify your active booking. Reload before booking again.");
-        document.getElementById("btn-step1-next").disabled = true;
+        console.error("[ID2GO Booking] Appointment lookup failed:", err);
+        alert("Unable to verify your appointment. Reload before booking again.");
+        if (next) next.disabled = true;
         return;
       }
     }
@@ -357,17 +385,33 @@ document.addEventListener("DOMContentLoaded", async () => {
       "new-booking-container"
     );
     const step1Indicator = document.getElementById("step1-indicator");
+    const statusBadge = document.querySelector(
+      "#existing-appointment-card .status-badge-active"
+    );
+    const cancelBtn = document.getElementById("btn-cancel-booking");
 
-    if (activeAppointment && existingCard && newBookingContainer) {
-      bookingData.activeBooking = activeAppointment;
+    if (existingAppointment && existingCard && newBookingContainer) {
+      bookingData.activeBooking = existingAppointment;
+
+      const rawStatus = String(existingAppointment.status || "").trim().toLowerCase();
+      const isCompleted = rawStatus === "completed" || rawStatus === "done";
+
+      if (statusBadge) {
+        statusBadge.textContent = isCompleted ? "Completed" : "Active Booking";
+      }
+
+      // Hide Cancel button if the appointment is already Completed
+      if (cancelBtn) {
+        cancelBtn.style.display = isCompleted ? "none" : "block";
+      }
 
       document.getElementById("active-queue-no").textContent =
-        activeAppointment.queueNumber || "—";
+        existingAppointment.queueNumber || "—";
       document.getElementById("existing-service-name").textContent =
-        activeAppointment.service;
+        existingAppointment.service;
 
-      if (activeAppointment.date) {
-        const [y, m, d] = activeAppointment.date.split("-").map(Number);
+      if (existingAppointment.date) {
+        const [y, m, d] = String(existingAppointment.date).split("-").map(Number);
         const dateObj = new Date(y, m - 1, d);
         document.getElementById("active-booking-date").textContent =
           dateObj.toLocaleDateString("en-US", {
@@ -378,15 +422,18 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
 
       document.getElementById("active-booking-time").textContent =
-        activeAppointment.time;
+        existingAppointment.time || "—";
 
       if (step1Indicator) {
-        step1Indicator.textContent = "Active Appointment Details";
+        step1Indicator.textContent = isCompleted
+          ? "Completed Appointment Details"
+          : "Active Appointment Details";
       }
 
       existingCard.style.display = "block";
       newBookingContainer.style.display = "none";
     } else if (existingCard && newBookingContainer) {
+      bookingData.activeBooking = null;
       existingCard.style.display = "none";
       newBookingContainer.style.display = "block";
       if (step1Indicator) {
@@ -425,7 +472,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       if (db) {
         try {
-          const { error } = await db.rpc("cancel_appointment", { p_appointment_id: active.dbId });
+          const { error } = await db.rpc("cancel_appointment", {
+            p_appointment_id: active.dbId
+          });
           if (error) throw error;
         } catch (err) {
           alert(`Cancellation failed: ${err.message}`);
@@ -450,13 +499,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   const btnStep1Next = document.getElementById("btn-step1-next");
   if (btnStep1Next) {
     btnStep1Next.addEventListener("click", () => {
+      if (bookingData.activeBooking) {
+        renderDetailsStep(bookingData.activeBooking);
+        goToStep(5);
+        return;
+      }
       const selectedRadio = document.querySelector(
         'input[name="id_service"]:checked'
       );
-      if (selectedRadio && !selectedRadio.disabled) {
-        bookingData.service = selectedRadio.value;
-        goToStep(2);
-      }
+      bookingData.service = selectedRadio
+        ? selectedRadio.value
+        : "First-Time ID Picture Taking";
+      goToStep(2);
     });
   }
 
@@ -498,7 +552,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         btnStep2Next.textContent = "Syncing Profile...";
       }
 
-      // Sync booking details to student_profiles so Profile page matches
       if (db) {
         try {
           const profilePayload = {
@@ -636,8 +689,19 @@ document.addEventListener("DOMContentLoaded", async () => {
       const fullDate = new Date(currentYear, currentMonth, day);
       const dayOfWeek = fullDate.getDay();
       const dateString = formatDateString(currentYear, currentMonth + 1, day);
-      dayEl.setAttribute("aria-label", fullDate.toLocaleDateString("en-PH", { weekday: "long", year: "numeric", month: "long", day: "numeric" }));
-      dayEl.setAttribute("aria-pressed", String(bookingData.selectedDate === dateString));
+      dayEl.setAttribute(
+        "aria-label",
+        fullDate.toLocaleDateString("en-PH", {
+          weekday: "long",
+          year: "numeric",
+          month: "long",
+          day: "numeric"
+        })
+      );
+      dayEl.setAttribute(
+        "aria-pressed",
+        String(bookingData.selectedDate === dateString)
+      );
 
       if (dayOfWeek === 0 || dateString < today()) {
         dayEl.classList.add("sunday");
@@ -649,9 +713,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
 
         dayEl.addEventListener("click", () => {
-          document
-            .querySelectorAll(".cal-day")
-            .forEach((el) => { el.classList.remove("selected"); if (el.tagName === "BUTTON") el.setAttribute("aria-pressed", "false"); });
+          document.querySelectorAll(".cal-day").forEach((el) => {
+            el.classList.remove("selected");
+            if (el.tagName === "BUTTON") el.setAttribute("aria-pressed", "false");
+          });
           dayEl.classList.add("selected");
           dayEl.setAttribute("aria-pressed", "true");
           bookingData.selectedDate = dateString;
@@ -678,8 +743,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
 
-  // Every RPC response is server-authoritative; never calculate availability
-  // from device time, because an appointment may be cancelled at any moment.
   let availabilityRequestId = 0;
   let lastSlotSignature = null;
 
@@ -687,14 +750,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!timeSlotsList || !selectedDateLabel) return;
     const requestId = ++availabilityRequestId;
 
-    // Avoid clearing a selected slot during background refresh.
     if (!options.silent) {
       timeSlotsList.innerHTML =
         '<p class="selected-date-subtext">Checking live availability...</p>';
     }
 
     const formattedDateText = fullDate.toLocaleDateString("en-PH", {
-      weekday: "long", month: "long", day: "numeric", year: "numeric"
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric"
     });
     selectedDateLabel.textContent = `Schedule for ${formattedDateText}`;
 
@@ -709,7 +774,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
       response = data;
     } catch (error) {
-      if (requestId !== availabilityRequestId || bookingData.selectedDate !== dateString) return;
+      if (
+        requestId !== availabilityRequestId ||
+        bookingData.selectedDate !== dateString
+      )
+        return;
       console.error("Booking availability failed:", error);
       timeSlotsList.textContent =
         "Live availability is unavailable. Check your connection and try again.";
@@ -718,10 +787,15 @@ document.addEventListener("DOMContentLoaded", async () => {
       return;
     }
 
-    if (requestId !== availabilityRequestId || bookingData.selectedDate !== dateString) return;
+    if (
+      requestId !== availabilityRequestId ||
+      bookingData.selectedDate !== dateString
+    )
+      return;
     const signature = `${dateString}:${JSON.stringify(response.slots)}`;
     if (options.silent && signature === lastSlotSignature) return;
     lastSlotSignature = signature;
+
     const statusFor = {
       available: "Available",
       in_progress: "Accepting now",
@@ -735,9 +809,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const chosen = bookingData.selectedTimeSlot;
     timeSlotsList.replaceChildren();
-    const serverSlots = new Map(response.slots.map(slot => [slot.slot, slot]));
+    const serverSlots = new Map(response.slots.map((slot) => [slot.slot, slot]));
 
-    TIME_SLOTS.forEach(slotText => {
+    TIME_SLOTS.forEach((slotText) => {
       const slot = serverSlots.get(slotText);
       const selectable = Boolean(slot?.bookable);
       const remaining = Number(slot?.remaining ?? 0);
@@ -748,15 +822,23 @@ document.addEventListener("DOMContentLoaded", async () => {
       slotEl.disabled = !selectable;
       slotEl.dataset.status = state;
       slotEl.setAttribute("aria-pressed", String(selectable && chosen === slotText));
-      slotEl.setAttribute("aria-label",
-        `${slotText}, ${selectable ? `${remaining} spaces available` : (statusFor[state] || "Unavailable")}`);
+      slotEl.setAttribute(
+        "aria-label",
+        `${slotText}, ${
+          selectable
+            ? `${remaining} spaces available`
+            : statusFor[state] || "Unavailable"
+        }`
+      );
 
       const title = document.createElement("span");
       title.className = "slot-time";
       title.textContent = slotText;
       const count = document.createElement("span");
       count.className = "slot-count";
-      count.textContent = selectable ? `${remaining} left` : (statusFor[state] || "Unavailable");
+      count.textContent = selectable
+        ? `${remaining} left`
+        : statusFor[state] || "Unavailable";
       slotEl.append(title, count);
 
       if (selectable) {
@@ -770,7 +852,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (chosen === slotText) slotEl.classList.add("selected");
         slotEl.addEventListener("click", () => {
           bookingData.selectedTimeSlot = slotText;
-          timeSlotsList.querySelectorAll(".slot-item").forEach(el => {
+          timeSlotsList.querySelectorAll(".slot-item").forEach((el) => {
             el.classList.toggle("selected", el === slotEl);
             el.setAttribute("aria-pressed", String(el === slotEl));
           });
@@ -782,8 +864,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       timeSlotsList.appendChild(slotEl);
     });
 
-    // A booking could be taken or a window could close while this screen is open.
-    if (chosen && !response.slots.some(s => s.slot === chosen && s.bookable)) {
+    if (chosen && !response.slots.some((s) => s.slot === chosen && s.bookable)) {
       bookingData.selectedTimeSlot = null;
     }
     if (btnStep3Next) btnStep3Next.disabled = !bookingData.selectedTimeSlot;
@@ -801,31 +882,37 @@ document.addEventListener("DOMContentLoaded", async () => {
   async function refreshSelectedDay(options = {}) {
     if (!bookingData.selectedDate) return;
     const [y, m, d] = bookingData.selectedDate.split("-").map(Number);
-    await renderTimeSlots(bookingData.selectedDate, new Date(y, m - 1, d), options);
+    await renderTimeSlots(
+      bookingData.selectedDate,
+      new Date(y, m - 1, d),
+      options
+    );
   }
 
   const slotRefreshButton = document.getElementById("btn-refresh-slots");
   slotRefreshButton?.addEventListener("click", () => refreshSelectedDay());
-  // Keeps cancelled/filled spaces fresh without relying on the database
-  // publication configuration. Booking itself still rechecks atomically.
+
   const availabilityInterval = setInterval(() => {
     if (steps[3]?.classList.contains("active") && !document.hidden) {
-      refreshSelectedDay({silent: true});
+      refreshSelectedDay({ silent: true });
     }
   }, 15000);
+
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && steps[3]?.classList.contains("active")) {
-      refreshSelectedDay({silent: true});
+      refreshSelectedDay({ silent: true });
     }
   });
-  window.addEventListener("pagehide", () => clearInterval(availabilityInterval), {once: true});
+  window.addEventListener("pagehide", () => clearInterval(availabilityInterval), {
+    once: true
+  });
 
   if (btnStep3Next) {
     btnStep3Next.addEventListener("click", async () => {
       if (!bookingData.selectedDate || !bookingData.selectedTimeSlot) return;
       btnStep3Next.disabled = true;
       const chosen = bookingData.selectedTimeSlot;
-      await refreshSelectedDay({silent: true});
+      await refreshSelectedDay({ silent: true });
       if (bookingData.selectedTimeSlot !== chosen) {
         alert("That time slot has just closed or filled. Please choose another.");
         return;
@@ -875,61 +962,59 @@ document.addEventListener("DOMContentLoaded", async () => {
       let saved;
       try {
         const { data, error } = await db.rpc("book_appointment", {
-          p_service: service, p_date: selectedDate, p_time_slot: selectedTimeSlot
+          p_service: service,
+          p_date: selectedDate,
+          p_time_slot: selectedTimeSlot
         });
         if (error) throw error;
-        if (!data?.id || !data.queue_number) throw new Error("Invalid booking response");
+        if (!data?.id || !data.queue_number) {
+          throw new Error("Invalid booking response");
+        }
         saved = data;
       } catch (error) {
         alert(`Booking failed: ${error.message || "Please try again."}`);
         btnConfirmBooking.disabled = false;
         btnConfirmBooking.textContent = "Confirm Booking";
-        // The server is authoritative, especially when another student just
-        // claimed the last remaining slot or the cutoff has passed.
         bookingData.selectedTimeSlot = null;
         goToStep(3);
         await refreshSelectedDay();
         return;
       }
-      const generatedQueueNumber = saved.queue_number;
-      const insertedId = saved.id;
-      bookingData.queueNumber = generatedQueueNumber;
 
-      const activeObj = {
-        service: service,
+      const confirmedRecord = {
+        service,
         date: selectedDate,
         time: selectedTimeSlot,
-        queueNumber: generatedQueueNumber,
+        queueNumber: saved.queue_number,
         fullName: studentInfo.fullName,
         studentId: studentInfo.studentId,
         courseProgram: studentInfo.courseProgram,
         yearLevel: studentInfo.yearLevel,
-        email: currentUser.email,
+        email: studentInfo.email,
         mobileNumber: studentInfo.mobileNumber,
         emergencyName: studentInfo.emergencyName,
         emergencyRelationship: studentInfo.emergencyRelationship,
         emergencyPhone: studentInfo.emergencyPhone,
-        dbId: insertedId
+        status: "Confirmed",
+        dbId: saved.id
       };
 
-      localStorage.setItem(userBookingCacheKey, JSON.stringify(activeObj));
-      bookingData.activeBooking = activeObj;
+      bookingData.queueNumber = saved.queue_number;
+      bookingData.activeBooking = confirmedRecord;
+      localStorage.setItem(
+        userBookingCacheKey,
+        JSON.stringify(confirmedRecord)
+      );
 
       btnConfirmBooking.disabled = false;
       btnConfirmBooking.textContent = "Confirm Booking";
 
-      renderDetailsStep(activeObj);
+      renderDetailsStep(confirmedRecord);
       goToStep(5);
     });
   }
 
-  /* ==================== HELPER FUNCTIONS & LISTENERS ==================== */
-  function formatDateString(year, month, day) {
-    const m = month < 10 ? `0${month}` : month;
-    const d = day < 10 ? `0${day}` : day;
-    return `${year}-${m}-${d}`;
-  }
-
+  // Navigate to Dashboard from Step 5
   const btnBackHome = document.getElementById("btn-back-home");
   if (btnBackHome) {
     btnBackHome.addEventListener("click", () => {
@@ -937,7 +1022,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
-  // Initial Load: Pre-fill Owner Profile first, then check Active Appointment
+  // Initial Load
   await loadAndPopulateOwnerProfile();
   await checkExistingAppointment();
 });
