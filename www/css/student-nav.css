@@ -23,7 +23,7 @@ body.has-student-nav {
 
     height: calc(var(--student-nav-height) + env(safe-area-inset-bottom));
 
-    padding: 3px 8px calc(3px + env(safe-area-inset-bottom));
+    padding: 2px 8px calc(2px + env(safe-area-inset-bottom));
 
     border-top: 1px solid #e8edf5;
     background: #ffffff;
