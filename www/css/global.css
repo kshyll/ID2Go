@@ -1,29 +1,35 @@
-/* Global Android and mobile responsiveness */
+:root {
+    --primary: #103675;
+    --primary-dark: #0b285c;
+    --primary-light: #1d4f9f;
 
-*,
-*::before,
-*::after {
+    --background: #f3f6fd;
+    --surface: #ffffff;
+
+    --text: #102b5e;
+    --muted: #697b9d;
+    --border: #e1e8f5;
+
+    --success: #258b35;
+    --warning: #d99a21;
+    --danger: #c83f45;
+
+    --radius-sm: 10px;
+    --radius-md: 16px;
+    --radius-lg: 22px;
+
+    --shadow: 0 5px 22px rgba(20, 55, 110, 0.07);
+}
+
+* {
     box-sizing: border-box;
 }
 
-html {
-    width: 100%;
-    min-height: 100%;
-    overflow-x: hidden;
-    -webkit-text-size-adjust: 100%;
-    text-size-adjust: 100%;
-}
-
 body {
-    width: 100%;
-    min-height: 100dvh;
     margin: 0;
-    overflow-x: hidden;
-}
-
-img,
-svg {
-    max-width: 100%;
+    font-family: Arial, Helvetica, sans-serif;
+    background: var(--background);
+    color: var(--text);
 }
 
 button,
@@ -33,42 +39,11 @@ textarea {
     font: inherit;
 }
 
-button,
-a {
-    -webkit-tap-highlight-color: transparent;
-}
-
 button {
     cursor: pointer;
 }
 
-.app-shell,
-.page-shell {
-    width: 100%;
-    min-width: 0;
-    margin-left: auto;
-    margin-right: auto;
-}
-
-main,
-section,
-article {
-    min-width: 0;
-}
-
-@media (max-width: 480px) {
-
-    input,
-    select,
-    textarea {
-        max-width: 100%;
-    }
-
-    .dashboard-content,
-    .operator-content,
-    .booking-content,
-    .profile-content,
-    .notifications-content {
-        min-width: 0;
-    }
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }

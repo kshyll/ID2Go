@@ -1,7 +1,7 @@
 :root {
-    --student-nav-height: 66px;
     --student-nav-blue: #315ccb;
-    --student-nav-muted: #738299;
+    --student-nav-muted: #8b98ad;
+    --student-nav-height: 74px;
 }
 
 body.has-student-nav {
@@ -17,18 +17,16 @@ body.has-student-nav {
 
     display: flex;
     align-items: stretch;
-
     width: 100%;
     max-width: 480px;
-
     height: calc(var(--student-nav-height) + env(safe-area-inset-bottom));
 
-    padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
 
     border-top: 1px solid #e8edf5;
+    border-radius: 0;
     background: #ffffff;
-
-    box-sizing: border-box;
+    box-shadow: 0 -3px 12px rgba(20, 50, 100, .035);
 }
 
 .student-bottom-nav .student-nav-link {
@@ -37,27 +35,25 @@ body.has-student-nav {
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 5px;
 
     min-width: 0;
-    min-height: 0;
+    padding: 6px;
 
-    gap: 4px;
-    padding: 5px 4px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
 
     color: var(--student-nav-muted);
-    background: transparent;
-    border: none;
-    border-radius: 10px;
-
+    font-family: "Plus Jakarta Sans", Arial, sans-serif;
     font-size: 11px;
     font-weight: 500;
-    text-align: center;
     text-decoration: none;
 }
 
 .student-bottom-nav .student-nav-link svg {
-    width: 21px;
-    height: 21px;
+    width: 23px;
+    height: 23px;
     flex-shrink: 0;
     fill: none;
     stroke: currentColor;
@@ -66,17 +62,20 @@ body.has-student-nav {
     stroke-linejoin: round;
 }
 
-.student-bottom-nav .student-nav-link.active {
-    color: var(--student-nav-blue);
-    font-weight: 700;
-    background: #eef3fb;
-}
-
 .student-bottom-nav .student-nav-link span {
     white-space: nowrap;
-    line-height: 1.2;
 }
 
-body.has-student-nav .app-shell {
-    padding-bottom: calc(var(--student-nav-height) + 24px + env(safe-area-inset-bottom));
+.student-bottom-nav .student-nav-link.active {
+    color: var(--student-nav-blue);
+    font-weight: 800;
+}
+
+.student-bottom-nav .student-nav-link.active svg {
+    stroke-width: 2.3;
+}
+
+.student-bottom-nav .student-nav-link:focus-visible {
+    outline: 2px solid var(--student-nav-blue);
+    outline-offset: -2px;
 }
