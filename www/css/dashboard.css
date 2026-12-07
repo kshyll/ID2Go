@@ -479,3 +479,25 @@ a:focus-visible {
         padding: 13px;
     }
 }
+
+/* Completed state: show only the final result in My Queue. */
+.queue-card.is-completed {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 200px;
+}
+.queue-card.is-completed > :not(.queue-completed-message) {
+    display: none !important;
+}
+.queue-completed-message {
+    display: none;
+    width: 100%;
+    text-align: center;
+    color: #ffffff;
+    font-size: 28px;
+    font-weight: 700;
+}
+.queue-card.is-completed .queue-completed-message {
+    display: block;
+}

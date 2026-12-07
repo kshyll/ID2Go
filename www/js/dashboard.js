@@ -5,8 +5,13 @@
   const $ = id => document.getElementById(id);
 
   let currentUser = null;
-  let refreshing = false;
-  let refreshTimer = null;
+  let appointmentRefreshing = false;
+  let liveRefreshing = false;
+  let appointmentRefreshTimer = null;
+  let liveRefreshTimer = null;
+  let stationLastSuccessfulSync = false;
+  let lastLiveQueue = null;
+  let graceTimer = null;
 
   // Use Philippine time for appointment dates.
   const today = () => {
@@ -83,6 +88,7 @@
     $("estimated-wait").closest(".queue-card-footer").hidden = active;
   };
   const resetQueue = () => {
+    setCompletedLayout(false);
     clearInterval(graceTimer);
     setStandbyLayout(false);
     $("queue-number").textContent = "—";
@@ -92,11 +98,19 @@
       "Estimated wait: Not available";
   };
 
+  const setStationConnection = (state, message) => {
+    const indicator = $("stations-live-status");
+    if (!indicator) return;
+    indicator.dataset.state = state;
+    indicator.textContent = message;
+  };
+
   const resetStations = () => {
     for (let number = 1; number <= 4; number++) {
+      const card = $(`station-${number}-number`).closest(".station-card");
+      card.dataset.state = "unknown";
       $(`station-${number}-number`).textContent = "—";
-      $(`station-${number}-status`).textContent =
-        "Not available";
+      $(`station-${number}-status`).textContent = "Connecting…";
     }
   };
 
@@ -112,7 +126,7 @@
   const renderAppointment = appointment => {
     if (!appointment) {
       resetAppointment();
-      resetQueue();
+      if (!lastLiveQueue) resetQueue();
       return;
     }
 
@@ -125,17 +139,15 @@
     $("appointment-schedule").textContent =
       `${date} · ${time}`;
 
-    // This number comes from the saved booking.
-    // Live queue progress is handled separately.
-    $("queue-number").textContent =
-      formatQueue(appointment.queue_number);
-
-    $("queue-status").textContent = "Scheduled";
-    $("students-ahead").textContent =
-      "Queue progress will appear when available.";
-
-    $("estimated-wait").textContent =
-      "Estimated wait: Not available";
+    // Do not overwrite a more recent server-reported live queue status
+    // with the appointment's older Scheduled state every 30 seconds.
+    if (!lastLiveQueue) {
+      $("queue-number").textContent = formatQueue(appointment.queue_number);
+      $("queue-status").textContent = "Scheduled";
+      $("students-ahead").textContent =
+        "Queue progress will appear when available.";
+      $("estimated-wait").textContent = "Estimated wait: Not available";
+    }
   };
 
   // Fetch the student's appointment from Supabase.
@@ -172,8 +184,22 @@
   };
 
   // Display the student's real queue information.
-  let graceTimer;
+
+  const setCompletedLayout = completed => {
+    const card = document.querySelector(".queue-card");
+    if (!card) return;
+    card.classList.toggle("is-completed", completed);
+    const message = card.querySelector(".queue-completed-message");
+    if (message) message.hidden = !completed;
+  };
+
   const renderQueue = queue => {
+    const completed = String(queue?.status || "").toLowerCase() === "completed";
+    setCompletedLayout(completed);
+    if (completed) {
+      clearInterval(graceTimer);
+      return;
+    }
     clearInterval(graceTimer);
     setStandbyLayout(false);
     if (!queue || typeof queue !== "object") {
@@ -232,164 +258,168 @@
         "Live queue position unavailable.";
     }
 
-    if (
-      Number.isFinite(queue.estimated_wait_minutes) &&
-      queue.estimated_wait_minutes >= 0
-    ) {
-      $("estimated-wait").textContent =
-        `Estimated wait: ${Math.round(
-          queue.estimated_wait_minutes
-        )} minutes`;
+    // Estimated wait is server-calculated using eligible queue positions
+    // and staffed stations. Never generate a made-up estimate in the UI.
+    const estimate = queue.estimated_wait_minutes;
+    const note = typeof queue.estimated_wait_note === "string"
+      ? queue.estimated_wait_note.trim() : "";
+    if (typeof estimate === "number" &&
+        Number.isFinite(estimate) && estimate >= 0) {
+      $("estimated-wait").textContent = estimate === 0
+        ? "Estimated wait: You're next (approximately)"
+        : `Estimated wait: ~${Math.ceil(estimate)} minute${Math.ceil(estimate) === 1 ? "" : "s"}`;
+      $("estimated-wait").title =
+        "Approximate only · Assumes 5 minutes per student across open camera stations.";
     } else {
       $("estimated-wait").textContent =
-        "Estimated wait: Not available";
+        note ? `Estimated wait: ${note}` : "Estimated wait: Not available";
+      $("estimated-wait").removeAttribute("title");
     }
   };
 
-  // Display all four camera stations.
+  // The server's station_snapshot() is authoritative. Never invent a number.
   const renderStations = stations => {
-    resetStations();
-
     if (!Array.isArray(stations)) {
-      return;
+      throw new Error("Invalid station snapshot.");
     }
 
+    const byNumber = new Map();
     stations.forEach(station => {
-      const number = Number(station.number);
-
-      if (!Number.isInteger(number) ||
-          number < 1 || number > 4) {
-        return;
+      const number = Number(station?.number);
+      if (Number.isInteger(number) && number >= 1 && number <= 4) {
+        byNumber.set(number, station);
       }
-
-      const currentNumber = $(`station-${number}-number`);
-      const currentStatus = $(`station-${number}-status`);
-
-      currentNumber.textContent =
-        formatQueue(station.queue_number);
-
-      const labels = {
-        available: "Available",
-        serving: "Now serving",
-        busy: "Now serving",
-        occupied: "Now serving",
-        offline: "Offline",
-        unavailable: "Not available"
-      };
-
-      const status = String(
-        station.status || ""
-      ).toLowerCase();
-
-      currentStatus.textContent =
-        labels[status] || "Status unavailable";
     });
+
+    for (let number = 1; number <= 4; number++) {
+      const station = byNumber.get(number);
+      const numberElement = $(`station-${number}-number`);
+      const statusElement = $(`station-${number}-status`);
+      const card = numberElement.closest(".station-card");
+      const status = String(station?.status || "unavailable").toLowerCase();
+      const isServing = ["serving", "busy", "occupied"].includes(status);
+      const hasNumber = station?.queue_number !== null &&
+        station?.queue_number !== undefined &&
+        String(station.queue_number).trim() !== "";
+
+      const nextNumber = isServing && hasNumber
+        ? formatQueue(station.queue_number)
+        : "—";
+      const nextStatus = isServing
+        ? (hasNumber ? "Now serving" : "Serving · Number unavailable")
+        : status === "available" ? "Open · Waiting for next call"
+        : status === "offline" ? "Station offline"
+        : "Status unavailable";
+      const nextState = isServing ? "serving"
+        : status === "available" ? "available"
+        : status === "offline" ? "offline"
+        : "unknown";
+
+      // Do not continually rebuild cards: update only changing values.
+      if (numberElement.textContent !== nextNumber) numberElement.textContent = nextNumber;
+      if (statusElement.textContent !== nextStatus) statusElement.textContent = nextStatus;
+      if (card.dataset.state !== nextState) card.dataset.state = nextState;
+    }
   };
 
-  // Fetch live queue and station data.
-  // Supabase must provide this RPC function.
-  const loadLiveQueue = async () => {
-    const { data, error } = await db.rpc(
-      "student_queue_dashboard"
-    );
-
-    if (error) {
-      throw error;
-    }
-
-    if (!data || Array.isArray(data) ||
-        typeof data !== "object") {
-      throw new Error("Invalid queue dashboard response.");
-    }
-
-    renderQueue(data.queue);
-    renderStations(data.stations);
-  };
-
-  // Refresh appointment and queue information.
-  const refreshDashboard = async () => {
-    if (!currentUser || refreshing) {
-      return;
-    }
-
-    refreshing = true;
+  // Poll the student-safe RPC every three seconds. This includes all four
+  // stations even when the student has no active booking themselves.
+  const refreshLive = async () => {
+    if (!currentUser || liveRefreshing || document.hidden) return;
+    liveRefreshing = true;
 
     try {
-      // Load appointments first so the booking is visible
-      // even when the queue RPC has not been configured.
-      try {
-        await loadAppointment();
-      } catch (error) {
-        console.error("Appointment error:", error);
-
-        $("appointment-service").textContent =
-          "Unable to load appointment";
-
-        $("appointment-schedule").textContent =
-          "Please try again later.";
-
-        resetQueue();
+      const { data, error } = await db.rpc("student_queue_dashboard");
+      if (error) throw error;
+      if (!data || Array.isArray(data) || typeof data !== "object") {
+        throw new Error("Invalid student queue response.");
       }
 
-      try {
-        await loadLiveQueue();
-      } catch (error) {
-        console.warn("Live queue unavailable:", error);
-
-        // Retain booking details but never invent
-        // station values or waiting estimates.
-        clearInterval(graceTimer);
-        setStandbyLayout(false);
-        resetStations();
-
-        $("students-ahead").textContent =
-          "Live queue updates are unavailable.";
+      // Check station data before accepting this response as a successful sync.
+      if (!Array.isArray(data.stations)) {
+        throw new Error("Station information was not returned.");
       }
+
+      renderStations(data.stations);
+      lastLiveQueue = data.queue && typeof data.queue === "object" ? data.queue : null;
+      renderQueue(lastLiveQueue);
+      stationLastSuccessfulSync = true;
+      setStationConnection("live", "Live · Updated every 3s");
+    } catch (error) {
+      console.warn("Station and queue refresh failed:", error);
+      // Keep the last confirmed station numbers instead of claiming they are
+      // offline, but make it clear that they may be out of date.
+      setStationConnection("stale", stationLastSuccessfulSync
+        ? "Connection interrupted · Retrying every 3s"
+        : "Unable to connect · Retrying every 3s");
     } finally {
-      refreshing = false;
+      liveRefreshing = false;
     }
   };
 
-  // Initialize the student dashboard.
+  // Appointments are less time-sensitive than Now Serving; keep this query
+  // independent so it cannot prevent live station polling.
+  const refreshAppointment = async () => {
+    if (!currentUser || appointmentRefreshing || document.hidden) return;
+    appointmentRefreshing = true;
+    try {
+      await loadAppointment();
+    } catch (error) {
+      console.error("Appointment refresh failed:", error);
+      $("appointment-service").textContent = "Unable to load appointment";
+      $("appointment-schedule").textContent = "Please try again later.";
+      // The server-supplied queue/status remains visible when possible.
+    } finally {
+      appointmentRefreshing = false;
+    }
+  };
+
+  // Initialize once. Polling still runs if an initial request fails.
   const initialize = async () => {
     resetQueue();
     resetStations();
     resetAppointment();
+    setStationConnection("connecting", "Connecting to live stations…");
 
     try {
       currentUser = await getStudent();
+      if (!currentUser) return;
 
-      if (!currentUser) {
-        return;
-      }
+      await Promise.allSettled([refreshAppointment(), refreshLive()]);
 
-      await refreshDashboard();
+      // The operator queue also refreshes every three seconds.
+      liveRefreshTimer = setInterval(refreshLive, 3000);
+      appointmentRefreshTimer = setInterval(refreshAppointment, 30000);
 
-      // Poll every 15 seconds for updated information.
-      refreshTimer = setInterval(
-        refreshDashboard,
-        15000
-      );
-
-      // Refresh when the student returns to this page.
       document.addEventListener("visibilitychange", () => {
         if (!document.hidden) {
-          refreshDashboard();
+          refreshLive();
+          refreshAppointment();
         }
       });
     } catch (error) {
       console.error("Student dashboard:", error);
-
-      $("queue-status").textContent =
-        "Unable to load dashboard";
+      $("queue-status").textContent = "Unable to load dashboard";
+      setStationConnection("stale", "Unable to connect");
     }
   };
 
-  // Clear the timer when leaving the screen.
+  // Clear timers when leaving the dashboard.
   window.addEventListener("pagehide", () => {
     clearInterval(graceTimer);
-    if (refreshTimer) {
-      clearInterval(refreshTimer);
+    clearInterval(liveRefreshTimer);
+    clearInterval(appointmentRefreshTimer);
+  });
+
+  // Pages restored from the back-forward cache must resume updates.
+  window.addEventListener("pageshow", event => {
+    if (event.persisted && currentUser) {
+      refreshLive();
+      refreshAppointment();
+      clearInterval(liveRefreshTimer);
+      clearInterval(appointmentRefreshTimer);
+      liveRefreshTimer = setInterval(refreshLive, 3000);
+      appointmentRefreshTimer = setInterval(refreshAppointment, 30000);
     }
   });
 

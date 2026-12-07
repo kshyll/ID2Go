@@ -121,20 +121,32 @@
         return;
       }
 
-      const welcomeName = document.getElementById(
-        "welcome-name"
-      );
+      const welcomeName = document.getElementById("welcome-name");
 
       if (welcomeName) {
-        const fullName =
-          student.user_metadata?.full_name ||
-          student.email?.split("@")[0] ||
-          "Student";
+        // Display the name saved by this signed-in student in My Profile.
+        // Never display the email username (such as "user6") as a name.
+        welcomeName.textContent = "Student!";
 
-        const firstName =
-          fullName.trim().split(/\s+/)[0];
+        try {
+          const { data: profile, error: profileError } = await db
+            .from("student_profiles")
+            .select("full_name")
+            .eq("user_id", student.id)
+            .maybeSingle();
 
-        welcomeName.textContent = `${firstName}!`;
+          if (profileError) throw profileError;
+
+          const fullName = typeof profile?.full_name === "string"
+            ? profile.full_name.trim().replace(/\s+/g, " ")
+            : "";
+
+          if (fullName) {
+            welcomeName.textContent = `${fullName}!`;
+          }
+        } catch (error) {
+          console.warn("Unable to load student profile name:", error);
+        }
       }
     }
 
