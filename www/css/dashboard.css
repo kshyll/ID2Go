@@ -479,3 +479,23 @@ a:focus-visible {
         padding: 13px;
     }
 }
+
+/* Student-facing live station connection and status indicators. */
+.station-live-meta {
+    display: flex;
+    align-items: flex-end;
+    flex-direction: column;
+    gap: 4px;
+    text-align: right;
+}
+.station-sync {
+    color: #356a46;
+    font-size: 10px;
+    font-weight: 700;
+}
+.station-sync[data-state="connecting"] { color: #697b94; }
+.station-sync[data-state="stale"] { color: #a44d23; }
+.station-card[data-state="serving"] .station-dot { background: #278f56; }
+.station-card[data-state="available"] .station-dot { background: #356bc0; }
+.station-card[data-state="offline"] .station-dot { background: #a7b2c1; }
+.station-card[data-state="unknown"] .station-dot { background: #a7b2c1; }

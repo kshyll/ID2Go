@@ -457,3 +457,175 @@ button:focus-visible {
         font-size: 43px;
     }
 }
+
+/* Live operator queue additions. This file loads after the project-wide styles. */
+.page-operator .queue-sync {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 18px;
+    margin: 0 0 12px;
+    color: #405a78;
+    font-size: 12px;
+}
+.page-operator #queue-sync-status { font-weight: 700; }
+.page-operator #queue-sync-status.is-error { color: #a33832; }
+.page-operator .desk-counts {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+}
+.page-operator .desk-counts div { min-width: 0; }
+.page-operator .desk-counts div + div { padding-left: 12px; }
+.page-operator .desk-counts strong { font-variant-numeric: tabular-nums; }
+.page-operator .queue-count {
+    border-radius: 100px;
+    padding: 5px 10px;
+    color: #123c6a;
+    background: #eaf2fa;
+    font-size: 12px;
+    font-weight: 700;
+}
+.page-operator .pending-preview { margin: 12px 0; }
+.page-operator .pending-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid #e1e7ef;
+}
+.page-operator .pending-item strong { display: block; color: #152d4f; font-size: 14px; }
+.page-operator .pending-item p { margin: 3px 0 0; color: #556781; font-size: 12px; }
+.page-operator .pending-item .queue-count { flex-shrink: 0; }
+.page-operator .queue-entry .queue-entry-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+.page-operator .queue-entry .queue-entry-state {
+    font-size: 11px;
+    font-weight: 700;
+    color: #174985;
+    white-space: nowrap;
+}
+.page-operator .queue-entry .queue-entry-state.is-ready { color: #14613b; }
+.page-operator .queue-entry .queue-entry-state.is-scheduled { color: #805e28; }
+.page-operator .queue-list-status { margin: -5px 0 14px; }
+@media (max-width: 760px) {
+    .page-operator .desk-counts {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 15px 0;
+    }
+    .page-operator .desk-counts div:nth-child(4) { border-left: 0; padding-left: 0; }
+}
+@media (max-width: 380px) {
+    .page-operator .desk-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .page-operator .desk-counts div { border-left: 0 !important; padding-left: 0 !important; }
+}
+
+
+/* Appointment details for the operator's current student only. */
+.page-operator .operator-extra-details {
+    margin: 22px 0 4px;
+    padding-top: 5px;
+}
+.page-operator .operator-extra-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.page-operator .operator-extra-header h4 {
+    font-size: 15px;
+    color: var(--op-navy);
+    font-weight: 800;
+    margin: 0;
+}
+.page-operator .operator-extra-tag {
+    font-size: 10px;
+    color: #526985;
+    border: 1px solid #dce6f3;
+    background: #f3f7fc;
+    border-radius: 999px;
+    padding: 4px 9px;
+}
+.page-operator .operator-extra-message {
+    margin: 6px 0 12px;
+    color: #59708c;
+    font-size: 12px;
+    line-height: 1.6;
+}
+.page-operator .operator-extra-message:empty {display: none;}
+.page-operator .operator-detail-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 12px 0 16px;
+}
+.page-operator .operator-detail-card {
+    min-width: 0;
+    min-height: 74px;
+    background: #f5f8fc;
+    border: 1px solid #e1e9f4;
+    border-radius: 13px;
+    padding: 13px 15px;
+}
+.page-operator .operator-detail-card span,
+.page-operator .operator-emergency-grid span {
+    display: block;
+    margin-bottom: 7px;
+    color: #62748d;
+    font-size: 11px;
+}
+.page-operator .operator-detail-card strong,
+.page-operator .operator-emergency-grid strong {
+    display: block;
+    min-width: 0;
+    color: #172e53;
+    font-size: 13px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+    line-height: 1.55;
+}
+.page-operator .operator-emergency {
+    border: 1px solid #dce6f3;
+    border-radius: 13px;
+    overflow: hidden;
+    background: white;
+}
+.page-operator .operator-emergency summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+    padding: 15px;
+    min-height: 50px;
+    list-style: none;
+}
+.page-operator .operator-emergency summary::-webkit-details-marker {display: none;}
+.page-operator .operator-emergency summary:focus-visible {outline: 2px solid var(--op-blue); outline-offset: -2px;}
+.page-operator .operator-emergency-title {font-weight: 800; color: var(--op-navy); font-size: 13px;}
+.page-operator .operator-emergency-action {font-weight: 700; color: #315ccb; font-size: 12px;}
+.page-operator .operator-emergency[open] .operator-emergency-action {font-size: 0;}
+.page-operator .operator-emergency[open] .operator-emergency-action::after {content: 'Hide details'; font-size: 12px;}
+.page-operator .operator-emergency > .operator-extra-message {padding: 0 15px;}
+.page-operator .operator-emergency-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+    padding: 0 15px 16px;
+}
+.page-operator .operator-emergency-grid > div {min-width: 0;}
+/* Reserve extra scrolling space so the fixed mobile navigation never covers the main service action. */
+.page-operator #workspace-view {padding-bottom: calc(150px + env(safe-area-inset-bottom));}
+.page-operator #workspace-view .workspace-actions {scroll-margin-bottom: 130px;}
+@media (max-width: 520px) {
+    .page-operator .operator-detail-grid,
+    .page-operator .operator-emergency-grid {grid-template-columns: 1fr;}
+    .page-operator .operator-detail-card {min-height: auto;}
+}

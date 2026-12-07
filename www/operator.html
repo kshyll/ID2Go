@@ -26,8 +26,7 @@
 
         <header class="operator-header">
             <div class="operator-brand">
-                <img src="img/logo.png"
-eal">
+                <img src="img/logo.png" alt="Xavier University seal">
 
                 <div>
                     <h1>Xavier University</h1>
@@ -118,9 +117,19 @@ eal">
             <!-- QUEUE WORKSPACE -->
             <section id="workspace-view" class="view">
 
+                <div class="queue-sync" aria-live="off">
+                    <span id="queue-sync-status">Connecting to live queue...</span>
+                    <span>Auto-refresh: 3 seconds</span>
+                </div>
                 <article class="desk-summary">
                     <div class="desk-top"><div><span class="desk-label">Assigned station</span><h2 id="workspace-station">Loading…</h2></div><span id="desk-status">Connecting</span></div>
-                    <div class="desk-counts"><div><strong id="desk-ready">—</strong><span>Ready to call</span></div><div><strong id="desk-standby">—</strong><span>On standby</span></div><div><strong id="desk-done">—</strong><span>Completed today</span></div></div>
+                    <div class="desk-counts">
+                        <div><strong id="desk-ready">&mdash;</strong><span>Ready to call</span></div>
+                        <div><strong id="desk-waiting">&mdash;</strong><span>Waiting today</span></div>
+                        <div><strong id="desk-later">&mdash;</strong><span>Later today</span></div>
+                        <div><strong id="desk-standby">&mdash;</strong><span>On standby</span></div>
+                        <div><strong id="desk-done">&mdash;</strong><span>Completed today</span></div>
+                    </div>
                 </article>
                 <article class="ui-card">
                     <div class="desk-toolbar"><h3>Service controls</h3><button id="shift" type="button" class="text-button" disabled>Station shift</button></div>
@@ -165,6 +174,44 @@ eal">
                         <strong id="arrival-timer">—</strong>
                     </div>
 
+                    <section class="operator-extra-details" aria-labelledby="operator-extra-heading">
+                        <div class="operator-extra-header">
+                            <h4 id="operator-extra-heading">Additional Student Information</h4>
+                            <span class="operator-extra-tag">Current student only</span>
+                        </div>
+                        <p id="operator-extra-message" class="operator-extra-message" role="status" aria-live="polite">Loading student details...</p>
+                        <div class="operator-detail-grid">
+                            <div class="operator-detail-card">
+                                <span>Appointment Date</span>
+                                <strong id="current-appointment-date">—</strong>
+                            </div>
+                            <div class="operator-detail-card">
+                                <span>Appointment Time</span>
+                                <strong id="current-appointment-time">—</strong>
+                            </div>
+                            <div class="operator-detail-card">
+                                <span>Email Address</span>
+                                <strong id="current-email">—</strong>
+                            </div>
+                            <div class="operator-detail-card">
+                                <span>Mobile Number</span>
+                                <strong id="current-mobile">—</strong>
+                            </div>
+                        </div>
+                        <details id="current-emergency-panel" class="operator-emergency">
+                            <summary>
+                                <span class="operator-emergency-title">Emergency Contact</span>
+                                <span class="operator-emergency-action">View details</span>
+                            </summary>
+                            <p id="current-emergency-message" class="operator-extra-message" role="status" aria-live="polite">Open to load emergency contact.</p>
+                            <div class="operator-emergency-grid">
+                                <div><span>Name</span><strong id="current-emergency-name">—</strong></div>
+                                <div><span>Relationship</span><strong id="current-emergency-relationship">—</strong></div>
+                                <div><span>Phone Number</span><strong id="current-emergency-phone">—</strong></div>
+                            </div>
+                        </details>
+                    </section>
+
                     </div>
                     <p id="station-hint"></p>
                     <div class="workspace-actions">
@@ -196,6 +243,15 @@ eal">
                         </button>
                     </div>
                 </article>
+                <article class="ui-card" id="station-pending">
+                    <div class="section-heading">
+                        <h3>Students in queue</h3>
+                        <span id="pending-count" class="queue-count">&mdash;</span>
+                    </div>
+                    <p class="muted">Waiting students appear here even if their reserved hour has not started. Students are called only when eligible.</p>
+                    <div id="pending-preview" class="pending-preview" aria-live="off">Loading bookings...</div>
+                    <button id="view-all-queue" type="button" class="text-button">View full queue</button>
+                </article>
                 <article class="ui-card" id="station-standby"><h3>On standby</h3><div id="standby-list"></div></article>
                 <button id="workspace-back" class="text-button" type="button">Station overview →</button>
             </section>
@@ -213,16 +269,22 @@ eal">
                     </button>
                 </div>
 
+                <p id="queue-list-status" class="muted queue-list-status">Auto-refreshing every 3 seconds.</p>
                 <div class="queue-filters"
                      role="group"
                      aria-label="Queue status filter">
 
                     <button class="filter-btn active"
                             type="button"
+                            data-filter="all"
+                            aria-pressed="true">All</button>
+                    <button class="filter-btn" type="button" data-filter="ready" aria-pressed="false">Ready</button>
+                    <button class="filter-btn"
+                            type="button"
                             data-filter="waiting"
-                            aria-pressed="true">
-                        Waiting
-                    </button>
+                            aria-pressed="false">Waiting today</button>
+                    <button class="filter-btn" type="button" data-filter="scheduled" aria-pressed="false">Later today</button>
+                    <button class="filter-btn" type="button" data-filter="standby" aria-pressed="false">Standby</button>
 
                     <button class="filter-btn"
                             type="button"

@@ -43,6 +43,12 @@
   const getQueue = () =>
     execute("operator_queue_list");
 
+  const getCurrentStudentDetails = queueId =>
+    execute("operator_current_student_details", {p_queue_id: queueId});
+
+  const getCurrentStudentEmergency = queueId =>
+    execute("operator_current_student_emergency", {p_queue_id: queueId});
+
   const callNext = () =>
     execute("operator_call_next");
 
@@ -81,6 +87,8 @@
     getOperator,
     getDashboard,
     getQueue,
+    getCurrentStudentDetails,
+    getCurrentStudentEmergency,
     callNext,
     confirmArrival,
     moveToStandby,
